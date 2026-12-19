@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# EARS outputs and media (never commit media you don't own)
+*_ears/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.m4a
+*.flac
+
+# Models and runtimes
+*.gguf
+models/
+runtime/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

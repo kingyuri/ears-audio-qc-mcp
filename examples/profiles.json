@@ -1,0 +1,20 @@
+{
+  "podcast_clip": {
+    "base": "narrated",
+    "description": "Podcast clips cut for Shorts",
+    "lufs_target": -16.0,
+    "caption_tolerance_s": 0.25
+  },
+  "narrated_es": {
+    "base": "narrated",
+    "description": "Spanish narration",
+    "language": "es",
+    "stopwords": ["el", "la", "los", "las", "de", "del", "y", "que", "en", "un", "una", "a", "por", "con", "se"],
+    "missing_words_can_hold": false
+  },
+  "loop_short": {
+    "base": "music_sfx",
+    "description": "Music-only looping Shorts, strict true peak",
+    "true_peak_max_dbtp": -1.5
+  }
+}

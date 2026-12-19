@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "ears": {
+      "command": "C:\\tools\\ears\\.venv\\Scripts\\ears-audio-qc-mcp.exe",
+      "env": {
+        "EARS_ALLOWED_DIRS": "D:\\Shorts;E:\\Renders",
+        "EARS_WHISPER_MODEL": "medium",
+        "EARS_FFMPEG": "C:\\ffmpeg\\bin\\ffmpeg.exe",
+        "EARS_FFPROBE": "C:\\ffmpeg\\bin\\ffprobe.exe"
+      }
+    }
+  }
+}

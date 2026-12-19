@@ -1,0 +1,11 @@
+{
+  "source": "Export from your editor or build script: the time each SFX hit should land on the picture.",
+  "cues": [
+    {"t": 0.35, "name": "intro kick 1"},
+    {"t": 0.95, "name": "intro kick 2"},
+    {"t": 3.75, "name": "freeze hit"},
+    {"t": 5.90, "name": "beam kick"},
+    {"t": 12.70, "name": "jab 1"},
+    {"t": 13.06, "name": "jab 2"}
+  ]
+}

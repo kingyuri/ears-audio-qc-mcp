@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ears": {
+      "command": "ears-audio-qc-mcp",
+      "env": { "EARS_ALLOWED_DIRS": "/path/to/your/media" }
+    }
+  }
+}

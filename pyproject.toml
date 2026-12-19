@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ears-audio-qc-mcp"
+version = "0.1.0"
+description = "Local, free audio QC for short-form video as an MCP server: loudness, clipping, silences, script and caption checks, music balance, SFX sync and safe auto-fixes."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Yves Penesa" }]
+requires-python = ">=3.10"
+keywords = ["mcp", "model-context-protocol", "audio", "qc", "loudness", "whisper", "youtube-shorts", "ffmpeg"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+    "Topic :: Multimedia :: Video",
+]
+dependencies = [
+    "mcp>=1.10",
+    "anyio>=4",
+    "numpy>=1.24",
+    "soundfile>=0.12",
+]
+
+[project.optional-dependencies]
+whisper = ["faster-whisper>=1.0"]
+stems = ["demucs>=4.0"]
+full = ["faster-whisper>=1.0", "demucs>=4.0"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+ears-audio-qc-mcp = "ears_audio_qc.server:main"
+ears = "ears_audio_qc.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/kingyuri/ears-audio-qc-mcp"
+Issues = "https://github.com/kingyuri/ears-audio-qc-mcp/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ears_audio_qc"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "examples", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E741"]

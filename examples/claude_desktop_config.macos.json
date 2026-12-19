@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ears": {
+      "command": "/Users/you/tools/ears/.venv/bin/ears-audio-qc-mcp",
+      "env": {
+        "EARS_ALLOWED_DIRS": "/Users/you/Movies/Shorts",
+        "EARS_WHISPER_MODEL": "small"
+      }
+    }
+  }
+}

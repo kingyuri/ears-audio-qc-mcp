@@ -1,0 +1,198 @@
+# EARS: audio QC for short-form video, as an MCP server
+
+**EARS** listens to your video before your audience does. It checks the audio of a Short, Reel or TikTok (or any
+video or audio file) and gives you one verdict, **PASS, AUTO_FIX, HUMAN_REVIEW or HOLD**, with a timestamped list
+of what is wrong and how sure it is.
+
+It runs **100% locally and free**: ffmpeg and numpy for measurements, optionally
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper) for speech and
+[Demucs](https://github.com/facebookresearch/demucs) for voice/music separation. No API keys, no uploads, no
+accounts. It works with any MCP client: Claude Code, Claude Desktop, Cursor and others. It also has a plain
+command line.
+
+> Built by a solo creator to QC his own channels' Shorts after every render. Released free and open source in case
+> it helps yours.
+
+## What it checks
+
+Every finding is labelled **MEASURED** (from ffmpeg, numpy or Whisper word timings) or **AI_INFERRED** (from an
+optional local audio LLM), with a confidence score and start/end times.
+
+| Check | How | Needs | Verdict when found |
+|---|---|---|---|
+| Loudness (integrated LUFS) and true peak | ffmpeg EBU R128 | ffmpeg | AUTO_FIX (2-pass loudnorm) |
+| Clipping | runs of full-scale samples | ffmpeg | HOLD (can't be undone) |
+| Accidental silence gaps | ffmpeg silencedetect | ffmpeg | AUTO_FIX (cuts picture and sound together) |
+| Sudden level jumps | 300 ms RMS windows | ffmpeg | HUMAN_REVIEW (big) / INFO |
+| Abrupt ending vs intended loop seam | last 50/500 ms energy | ffmpeg | AUTO_FIX (fade) / INFO |
+| No narration where narration is expected | Whisper | `[whisper]` | HOLD |
+| Unclear speech | Whisper word confidence | `[whisper]` | HUMAN_REVIEW |
+| Missing, extra or wrong words vs your script | Whisper vs script alignment | `[whisper]` + script | HOLD / HUMAN_REVIEW |
+| Caption timing shift or drift | captions vs spoken word times | `[whisper]` + captions | AUTO_FIX (shift) / HUMAN_REVIEW |
+| Music drowning the voice | Demucs stems, voice-over-music dB | `[full]` | AUTO_FIX (duck) / HUMAN_REVIEW |
+| Robotic, monotone or distorted voice | pitch stability, crest factor, flatness | `[full]` | HUMAN_REVIEW |
+| SFX out of sync with your cue sheet | audio onsets vs cue times | ffmpeg + cue sheet | AUTO_FIX (retime) / HUMAN_REVIEW |
+| Audio hits vs visual cuts | scene cuts vs onsets | ffmpeg | AUTO_FIX (retime) |
+| Too few / too many SFX, weak payoff | onset density, loudness arc | ffmpeg (`music_sfx`) | HUMAN_REVIEW |
+
+**Statuses:** PASS = nothing blocking. AUTO_FIX = only fixable issues. HUMAN_REVIEW = needs a human ear.
+HOLD = a measured defect EARS will not fix (clipping, missing script words, no speech, no audio).
+
+**Auto-fixes** always write a new numbered copy (`fixes/v1/`, `v2/`...). They never overwrite your original or an
+earlier fix, and they never regenerate narration. They only re-mix, re-time, trim silence or fade.
+
+## How reliable is it?
+
+EARS was tested blind on 50 deliberately damaged samples of real posted Shorts (English narration, Tagalog/Taglish
+narration, and SFX-driven Shorts with no narration). The answer keys were kept separate from the tool. On the
+held-out round:
+
+- **Reliable enough to automate:** clipping (4/4 found, 0 false alarms in 46 chances), inserted silences (4/4, 0
+  false alarms), loudness and true peak (exact), SFX offsets against a cue sheet (2/2, 0 false alarms), caption
+  shifts (4/4 found).
+- **Treat as "please listen":** music balance, missing words in Tagalog (spelling variants cause false alarms),
+  robotic voices (caught the ones it was tuned on, missed new types), loop seam vs bad cut.
+- **Not useful yet:** the optional AI listening review gave zero usable findings in all 50 runs. It is off by
+  default and can never raise HOLD.
+
+Full numbers and method: [docs/VALIDATION.md](docs/VALIDATION.md). EARS supports your ears; it doesn't replace them.
+
+## Install
+
+You need **Python 3.10+** and **ffmpeg** (with ffprobe) on your PATH.
+
+```bash
+# ffmpeg: Windows: winget install Gyan.FFmpeg | macOS: brew install ffmpeg | Ubuntu: sudo apt install ffmpeg
+
+# Measurements only (fast, small install)
+pip install "git+https://github.com/kingyuri/ears-audio-qc-mcp"
+
+# + speech, script and caption checks (faster-whisper)
+pip install "ears-audio-qc-mcp[whisper] @ git+https://github.com/kingyuri/ears-audio-qc-mcp"
+
+# + music balance and voice-character checks (Demucs; pulls in PyTorch, about 2 GB)
+pip install "ears-audio-qc-mcp[full] @ git+https://github.com/kingyuri/ears-audio-qc-mcp"
+```
+
+Use a virtual environment (`python -m venv .venv`). The first Whisper run downloads the model you pick (medium is
+about 1.5 GB). Then check what can run:
+
+```bash
+ears check
+```
+
+## Connect it to your MCP client
+
+The server command is `ears-audio-qc-mcp` (stdio). If your client can't find it, use the full path of the command
+inside your virtual environment (for example `C:\\tools\\ears\\.venv\\Scripts\\ears-audio-qc-mcp.exe` on Windows).
+
+**Claude Code**
+
+```bash
+claude mcp add ears -- ears-audio-qc-mcp
+```
+
+**Claude Desktop**: add this to `claude_desktop_config.json` (Settings > Developer > Edit Config), then restart:
+
+```json
+{
+  "mcpServers": {
+    "ears": {
+      "command": "ears-audio-qc-mcp",
+      "env": { "EARS_WHISPER_MODEL": "medium" }
+    }
+  }
+}
+```
+
+**Cursor**: the same block in `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global).
+
+More examples, including Windows paths and limiting EARS to certain folders: [examples/](examples/).
+
+Then just ask, for example:
+
+> Check the audio of `D:\Shorts\ep12\final.mp4` against `script.txt` and `final.srt`. If only fixable issues come
+> up, fix them on a copy and check again.
+
+## Tools
+
+| Tool | What it does | Writes files? |
+|---|---|---|
+| `check_setup` | What can run on this machine, and what to install for the rest | no |
+| `list_profiles` | Built-in and custom QC profiles with their settings | no |
+| `measure_audio` | Fast model-free check: loudness, true peak, clipping, silences, jumps, ending | no |
+| `analyze_media` | Full QC with progress updates; writes the report package | report folder only |
+| `read_report` | Summary, full JSON or Markdown of an earlier report, plus available fixes | no |
+| `apply_fixes` | Applies the report's auto-fixes to a new versioned copy | new copies only |
+
+Details and arguments: [docs/TOOLS.md](docs/TOOLS.md).
+
+## Profiles
+
+| Profile | For | Notes |
+|---|---|---|
+| `narrated` (default) | Voice-over / narration over music | English Whisper; missing script words can HOLD |
+| `narrated_tl` | Tagalog / Taglish narration | Whisper forced to Tagalog, Filipino function words ignored, missing words go to review |
+| `music_sfx` | No narration: music, action, SFX | Never penalises missing speech; SFX density, payoff, loop seams allowed |
+
+Add your own (podcast clips at -16 LUFS, Spanish narration, stricter captions...) with a small JSON file:
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md#custom-profiles).
+
+## What a run writes
+
+By default next to your file, in `<name>_ears/`:
+
+```
+audio_qc.json          every finding, measurement and setting (machine-readable)
+audio_qc_report.md     the full timestamped report
+review_summary.md      one-page verdict
+transcript.json        Whisper words with timings (when Whisper ran)
+audio_metrics.json     raw measurements
+status.txt             one word: PASS / AUTO_FIX / HUMAN_REVIEW / HOLD
+ears_log.txt           what ran and how long it took
+work/                  extracted original audio, model-ready copies, segments, stems
+fixes/vN/              only after apply_fixes: fixed copy + fix_log.json
+```
+
+## Command line
+
+```bash
+ears measure final.mp4
+ears analyze final.mp4 --profile narrated --script script.txt --captions final.srt
+ears analyze sfx_short.mp4 --profile music_sfx --cues final.cues.json
+ears fix final_ears/audio_qc.json --only normalize_loudness,shift_captions
+```
+
+Exit codes make it easy to drop into a render pipeline: 0 = PASS or AUTO_FIX, 2 = HUMAN_REVIEW, 3 = HOLD, 1 = error.
+
+## Safety and privacy
+
+- Everything runs on your machine. EARS makes no network calls of its own (the Whisper and Demucs libraries
+  download their models once on first use).
+- It never publishes, uploads or deletes anything, and never modifies your input files.
+- Set `EARS_ALLOWED_DIRS` to restrict which folders the server may read and write.
+- MCP clients see tool annotations: the read-only tools are marked read-only, and `apply_fixes` is marked as
+  writing (non-destructive).
+
+## Configuration
+
+All optional, via environment variables: `EARS_WHISPER_MODEL`, `EARS_WHISPER_DEVICE`, `EARS_WORKER_PYTHON` (reuse
+another venv's Whisper/Demucs), `EARS_ALLOWED_DIRS`, `EARS_PROFILES_FILE`, `EARS_FFMPEG`, and the AI-review settings.
+See [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## Contributing
+
+Issues and pull requests are welcome, especially new validated profiles and better voice-quality detection. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+EARS stands on [FFmpeg](https://ffmpeg.org), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) /
+OpenAI Whisper, [Demucs](https://github.com/facebookresearch/demucs) (htdemucs),
+[llama.cpp](https://github.com/ggml-org/llama.cpp) for the optional AI review, and the
+[Model Context Protocol Python SDK](https://github.com/modelcontextprotocol/python-sdk). Their licences apply to
+those components.
+
+## License
+
+[MIT](LICENSE) © 2026 Yves Penesa
