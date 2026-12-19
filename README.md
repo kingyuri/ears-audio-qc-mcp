@@ -180,6 +180,11 @@ All optional, via environment variables: `EARS_WHISPER_MODEL`, `EARS_WHISPER_DEV
 another venv's Whisper/Demucs), `EARS_ALLOWED_DIRS`, `EARS_PROFILES_FILE`, `EARS_FFMPEG`, and the AI-review settings.
 See [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
+## Support EARS
+
+EARS is free and always will be. If it saves you a re-upload or catches a bad mix before your audience does, you can
+support its development through [GitHub Sponsors](https://github.com/sponsors/kingyuri). It helps me keep improving it.
+
 ## Contributing
 
 Issues and pull requests are welcome, especially new validated profiles and better voice-quality detection. See
