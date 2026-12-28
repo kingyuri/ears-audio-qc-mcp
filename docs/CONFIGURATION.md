@@ -22,6 +22,18 @@ configuration.
 
 Whisper and Demucs run in a separate process for each job, so their memory is released after every run.
 
+## Listening
+
+| Variable | Default | |
+|---|---|---|
+| `EARS_LISTEN_PYTHON` | `EARS_WORKER_PYTHON` | Python with `torch` and `transformers` 5.21 or newer |
+| `EARS_LISTEN_DEVICE` | `auto` | `cuda` or `cpu`. With an NVIDIA GPU it needs about 3 GB. |
+| `EARS_SOUND_MODEL` | `facebook/pe-a-frame-small` | Model name or a folder on disk. 1.8 GB, Apache-2.0. |
+| `EARS_SPEAKER_MODEL` | downloads WeSpeaker ResNet34 | Path to the `.onnx` file. 27 MB, CC-BY-4.0. |
+
+The sound tagger is `MIT/ast-finetuned-audioset-10-10-0.4593` (about 330 MB). Models are downloaded from Hugging Face the
+first time and used offline after that. Your audio never leaves the computer.
+
 ## Experimental AI listening review
 
 Off unless configured and requested (`use_ai_review: true` / `--ai-review`). Any OpenAI-compatible chat endpoint

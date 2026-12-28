@@ -21,10 +21,11 @@ except ImportError:  # MCP Python SDK v1
     from mcp.server.fastmcp import FastMCP as _Server
 from mcp.types import ToolAnnotations
 
-from . import __version__, autofix, pipeline, profiles, setup_check
+from . import __version__, autofix, listen, pipeline, profiles, setup_check, voices
 
 INSTRUCTIONS = """EARS checks the audio of a video or audio file and reports PASS, AUTO_FIX, HUMAN_REVIEW or HOLD.
 Every finding is labelled MEASURED (ffmpeg/numpy/Whisper alignment) or AI_INFERRED, with a confidence and timestamps.
+listen_to_media answers "what do you hear": it names the sounds, when they happen, the words and who says them.
 Workflow: check_setup once; measure_audio for a fast loudness/clipping/silence check; analyze_media for the full QC
 (add script_path, captions_path or cues_path when available); apply_fixes only after the user agrees, and only when
 the status is AUTO_FIX or fixable items exist; then run analyze_media on the fixed copy. Fixes always write new
@@ -133,6 +134,94 @@ async def analyze_media(
             use_demucs=use_demucs, use_ai_review=use_ai_review, profiles_file=profiles_file,
             log=log, progress=relay))
         return {"ok": True, **pipeline.brief(rep)}
+    except Exception as e:
+        return _err(e)
+
+
+def _relay(ctx: Context):
+    def relay(step, total, message):
+        try:
+            anyio.from_thread.run(lambda: ctx.report_progress(step, total, message=message))
+        except Exception:
+            pass
+    return relay
+
+
+@mcp.tool(title="Listen: what is heard, and when", annotations=READ_ONLY)
+async def listen_to_media(
+    media_path: str,
+    ctx: Context,
+    start: Optional[float] = None,
+    end: Optional[float] = None,
+    use_whisper: bool = True,
+    under_speech: bool = False,
+    known_voices: Optional[dict[str, str]] = None,
+    language: Optional[str] = None,
+    whisper_model: Optional[str] = None,
+) -> dict[str, Any]:
+    """Listen to a video or audio file and tell what is heard and when: knocks, doors, footsteps, rain, thunder,
+    dishes, animals, music, laughter and so on, plus every spoken line with its words, its pitch and whether a child,
+    a woman or a man says it. Start from "summary". Writes nothing.
+
+    Every sound is AI_INFERRED: "clear", "likely" or "maybe", with other names it could be in "or". Say how sure it is
+    when you report. A missing name does not prove a sound is absent. It cannot judge whether a voice is good, spooky
+    or right for a character: leave that to the user.
+
+    Args:
+        media_path: absolute path to the video or audio file.
+        start: optional second to start from.
+        end: optional second to stop at.
+        use_whisper: also write down the words and label who speaks each line.
+        under_speech: take the talking out first (Demucs) to hear sounds hidden under it. Finds a few more, but adds about
+            20 seconds per minute of video. Try it when a sound you expect is missing.
+        known_voices: optional {"Name": "absolute path of a clean recording of that voice"} to name who says each line
+            and to flag lines that do not sound like the usual voice.
+        language: Whisper language code, e.g. "en" or "tl".
+        whisper_model: e.g. "small" (faster) or "medium" (default).
+    """
+    try:
+        return {"ok": True, **await anyio.to_thread.run_sync(lambda: listen.listen(
+            media_path, start=start, end=end, use_whisper=use_whisper, under_speech=under_speech, language=language,
+            whisper_model=whisper_model, known_voices=known_voices, progress=_relay(ctx)))}
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool(title="Find any sound you describe", annotations=READ_ONLY)
+async def find_sound(media_path: str, sounds: list[str], start: Optional[float] = None, end: Optional[float] = None,
+                     under_speech: bool = False) -> dict[str, Any]:
+    """Find when any sound described in plain words happens in a video or audio file. Not limited to a list: "a spoon
+    stirring a cup", "a dog barking far away", "someone zipping a bag". Use it to check that a sound effect is really
+    audible, to find a moment for a cut, or to place a missing effect. Writes nothing.
+
+    Every hit is AI_INFERRED: "clear", "likely" or "maybe". When nothing is found, "best_moment" is the closest place.
+
+    Args:
+        media_path: absolute path to the video or audio file.
+        sounds: 1 to 50 short English descriptions of a sound (source, action, material).
+        start: optional second to start from.
+        end: optional second to stop at.
+        under_speech: take the talking out first (Demucs) to hear sounds hidden under it. Finds more, but is slower.
+    """
+    try:
+        return {"ok": True, **await anyio.to_thread.run_sync(lambda: listen.find_sound(
+            media_path, sounds, start=start, end=end, under_speech=under_speech))}
+    except Exception as e:
+        return _err(e)
+
+
+@mcp.tool(title="Is it the same voice?", annotations=READ_ONLY)
+async def compare_voices(recordings: list[str]) -> dict[str, Any]:
+    """Check that a voice stays the same. For each recording: is it steady, or does it drift from line to line (common
+    with AI voices)? For every pair: "same", "unsure" or "different". Use it to keep a narrator or a character
+    consistent inside a video and from video to video. Give recordings of one person talking alone, 10 seconds or more,
+    without music. It measures likeness only: it does not identify a person or judge the voice. Writes nothing.
+
+    Args:
+        recordings: absolute paths of 1 or more audio or video files.
+    """
+    try:
+        return {"ok": True, **await anyio.to_thread.run_sync(voices.compare, recordings), "label": "AI_INFERRED"}
     except Exception as e:
         return _err(e)
 

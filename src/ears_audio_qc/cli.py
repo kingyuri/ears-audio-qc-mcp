@@ -1,4 +1,4 @@
-"""Command line: ``ears check | profiles | measure | analyze | fix``.
+"""Command line: ``ears check | profiles | measure | listen | find | same-voice | analyze | fix``.
 
     ears analyze video.mp4 --profile narrated --script script.txt --captions video.srt
     ears measure video.mp4
@@ -12,7 +12,7 @@ import argparse
 import json
 import sys
 
-from . import __version__, autofix, pipeline, profiles, setup_check
+from . import __version__, autofix, listen, pipeline, profiles, setup_check, voices
 
 EXIT = {"PASS": 0, "AUTO_FIX": 0, "HUMAN_REVIEW": 2, "HOLD": 3}
 
@@ -35,6 +35,27 @@ def main(argv=None):
     p.add_argument("--profile", default="narrated")
     p.add_argument("--profiles-file")
     p.add_argument("--exit-zero", action="store_true")
+
+    p = sub.add_parser("listen", help="what is heard and when, the words, and who is talking")
+    p.add_argument("media")
+    p.add_argument("--start", type=float)
+    p.add_argument("--end", type=float)
+    p.add_argument("--under-speech", action="store_true", help="take the talking out first (slower)")
+    p.add_argument("--voice", action="append", default=[], metavar="NAME=FILE", help="a voice you know; repeat for more")
+    p.add_argument("--lang")
+    p.add_argument("--whisper-model")
+    p.add_argument("--no-whisper", action="store_true")
+    p.add_argument("--json", action="store_true", help="print everything instead of the short answer")
+
+    p = sub.add_parser("find", help='when does a sound happen: ears find video.mp4 "a knock on a door" "a dog barking"')
+    p.add_argument("media")
+    p.add_argument("sounds", nargs="+")
+    p.add_argument("--start", type=float)
+    p.add_argument("--end", type=float)
+    p.add_argument("--under-speech", action="store_true", help="take the talking out first")
+
+    p = sub.add_parser("same-voice", help="are these recordings the same voice")
+    p.add_argument("recordings", nargs="+")
 
     p = sub.add_parser("analyze", help="full QC with report package")
     p.add_argument("media")
@@ -68,6 +89,28 @@ def main(argv=None):
             r = pipeline.measure_only(a.media, a.profile, a.profiles_file)
             _print(r)
             return 0 if a.exit_zero else EXIT[r["status"]]
+        if a.cmd == "listen":
+            r = listen.listen(a.media, start=a.start, end=a.end, use_whisper=not a.no_whisper, language=a.lang,
+                              under_speech=a.under_speech, whisper_model=a.whisper_model,
+                              known_voices=dict(v.split("=", 1) for v in a.voice) or None)
+            if a.json:
+                _print(r)
+                return 0
+            print(r["summary"])
+            rows = [(e["start"], f"[{e['sure']}] {e['sound']}" + (f" (or {', '.join(e['or'])})" if e["or"] else ""))
+                    for e in r["heard"]]
+            rows += [(k["start"], f"{k.get('speaker') or k.get('voice', '?')}: {k['text']}") for k in r["lines"]]
+            for at, text in sorted(rows):
+                print(f"{int(at // 60):3d}:{at % 60:04.1f}  {text}")
+            for note in r["skipped"]:
+                print("Skipped:", note)
+            return 0
+        if a.cmd == "find":
+            _print(listen.find_sound(a.media, a.sounds, start=a.start, end=a.end, under_speech=a.under_speech))
+            return 0
+        if a.cmd == "same-voice":
+            _print(voices.compare(a.recordings))
+            return 0
         if a.cmd == "analyze":
             r = pipeline.analyze(a.media, profile=a.profile, script=a.script, captions=a.captions, cues=a.cues,
                                  output_dir=a.out, language=a.lang, whisper_model=a.whisper_model,

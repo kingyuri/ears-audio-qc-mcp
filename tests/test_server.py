@@ -8,7 +8,8 @@ from conftest import needs_ffmpeg
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-EXPECTED = {"check_setup", "list_profiles", "measure_audio", "analyze_media", "read_report", "apply_fixes"}
+EXPECTED = {"check_setup", "list_profiles", "measure_audio", "analyze_media", "read_report", "apply_fixes",
+            "listen_to_media", "find_sound", "compare_voices"}
 
 
 async def _session_run(fn):

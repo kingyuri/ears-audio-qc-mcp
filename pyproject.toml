@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ears-audio-qc-mcp"
-version = "0.1.0"
-description = "Local, free audio QC for short-form video as an MCP server: loudness, clipping, silences, script and caption checks, music balance, SFX sync and safe auto-fixes."
+version = "0.2.0"
+description = "Local, free ears for your AI: listen to a video, find any sound, compare voices, and audio QC as an MCP server: loudness, clipping, silences, script and caption checks, music balance, SFX sync and safe auto-fixes."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -32,7 +32,8 @@ dependencies = [
 [project.optional-dependencies]
 whisper = ["faster-whisper>=1.0"]
 stems = ["demucs>=4.0"]
-full = ["faster-whisper>=1.0", "demucs>=4.0"]
+listen = ["torch>=2.4", "transformers>=5.21", "faster-whisper>=1.0", "demucs>=4.0", "onnxruntime>=1.16", "huggingface-hub>=0.23"]
+full = ["faster-whisper>=1.0", "demucs>=4.0", "torch>=2.4", "transformers>=5.21", "onnxruntime>=1.16", "huggingface-hub>=0.23"]
 dev = ["pytest>=8", "ruff>=0.5"]
 
 [project.scripts]

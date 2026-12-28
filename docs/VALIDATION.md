@@ -75,3 +75,22 @@ MEASURED. That is why the AI review is off by default, can never raise HOLD, and
 | Loudness and true peak (auto-fix) | Missing words in Tagalog, or with an inexact script |
 | SFX offset with a cue sheet (auto-fix) | Loop seam vs bad cut |
 | Caption shift (auto-fix, check the tolerance for your caption style) | Pronunciation, comedic timing, naturalness |
+
+## Listening (0.2.0)
+
+A small first test on one creator's own files (December 2026), not a benchmark. The knock film was also used to choose the
+thresholds, so expect somewhat lower numbers on new videos.
+
+| Test | Result |
+|---|---|
+| Name 12 single recorded effects (`listen_to_media`) | 8 right first, 2 more as the second or third name. Wrong: footsteps called knocking, a candle being blown out called a breath |
+| 24 knocks at known times in a 7.5 minute film with narration, rain and music (`find_sound`) | "clear": 5 found, 0 false. "clear" or "likely": 6 found, 3 not on the list. With "maybe": 13 found, 12 not on the list |
+| The old tagger alone on the first 20 of those knocks | 0 found |
+| Sounds that are not there ("an elephant", "a baby crying") in 3 minutes | not reported as found |
+| Same narrator in 6 recordings from 4 videos (`compare_voices`, first 5 s to 60 s) | 0.67 to 0.97 |
+| Different speakers | -0.04 to 0.43 |
+| Who says each line, with a known recording per character (103 lines, narration in the mix) | 3 wrong, not counting a character who imitates another on purpose |
+
+What this means: trust "clear", check "likely" by ear, and use "maybe" as a list of places to look. Sounds under speech are
+often missed. Taking the talking out (`under_speech`) raised the knocks found by only one or two. Guessing the number of speakers
+without example recordings was unreliable, so EARS does not offer it.

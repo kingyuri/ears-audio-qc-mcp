@@ -13,6 +13,28 @@ command line.
 > Built by a solo creator to QC his own channels' Shorts after every render. Released free and open source in case
 > it helps yours.
 
+## New: it listens
+
+Three skills that answer everyday questions. They run on your computer, free, with no uploads.
+
+| Ask your AI | Tool | What you get |
+|---|---|---|
+| "What do you hear in this video?" | `listen_to_media` | Sounds with times (knock, door, rain, thunder, dishes, laughter...), every spoken line, and whether a child, a woman or a man says it |
+| "Can you hear a spoon stirring a cup? When?" | `find_sound` | The times of **any** sound you describe in plain words |
+| "Is my narrator still the same voice?" | `compare_voices` | "same / unsure / different" between videos, and whether an AI voice drifts from line to line |
+
+```bash
+ears listen video.mp4
+ears find video.mp4 "a knock on a wooden door" "a dog barking"
+ears same-voice episode1_voice.wav episode2_voice.wav
+```
+
+How it works: one model (Meta's PE-A-Frame) matches words to every 40 ms of sound. A second one (MIT's AST) has to agree
+before EARS says "clear". Rival sounds are checked too, so a child talking is not reported as a baby crying.
+Tested results and misses: [docs/VALIDATION.md](docs/VALIDATION.md#listening-020).
+
+EARS recognises sounds. It cannot tell you whether a voice is good, spooky or right for a character. Use your ears.
+
 ## What it checks
 
 Every finding is labelled **MEASURED** (from ffmpeg, numpy or Whisper word timings) or **AI_INFERRED** (from an
@@ -74,6 +96,11 @@ pip install "ears-audio-qc-mcp[whisper] @ git+https://github.com/kingyuri/ears-a
 pip install "ears-audio-qc-mcp[full] @ git+https://github.com/kingyuri/ears-audio-qc-mcp"
 ```
 
+```bash
+# + listening: name sounds, find any sound, compare voices (PyTorch; models download on first use, about 2.1 GB)
+pip install "ears-audio-qc-mcp[listen] @ git+https://github.com/kingyuri/ears-audio-qc-mcp"
+```
+
 Use a virtual environment (`python -m venv .venv`). The first Whisper run downloads the model you pick (medium is
 about 1.5 GB). Then check what can run:
 
@@ -122,6 +149,9 @@ Then just ask, for example:
 | `list_profiles` | Built-in and custom QC profiles with their settings | no |
 | `measure_audio` | Fast model-free check: loudness, true peak, clipping, silences, jumps, ending | no |
 | `analyze_media` | Full QC with progress updates; writes the report package | report folder only |
+| `listen_to_media` | What is heard and when, the words, and who is talking | no |
+| `find_sound` | When any sound you describe happens | no |
+| `compare_voices` | Is it the same voice, and does it stay steady | no |
 | `read_report` | Summary, full JSON or Markdown of an earlier report, plus available fixes | no |
 | `apply_fixes` | Applies the report's auto-fixes to a new versioned copy | new copies only |
 
@@ -167,8 +197,8 @@ Exit codes make it easy to drop into a render pipeline: 0 = PASS or AUTO_FIX, 2 
 
 ## Safety and privacy
 
-- Everything runs on your machine. EARS makes no network calls of its own (the Whisper and Demucs libraries
-  download their models once on first use).
+- Everything runs on your machine. Your audio is never uploaded by the local checks and listening (model files
+  are downloaded once on first use).
 - It never publishes, uploads or deletes anything, and never modifies your input files.
 - Set `EARS_ALLOWED_DIRS` to restrict which folders the server may read and write.
 - MCP clients see tool annotations: the read-only tools are marked read-only, and `apply_fixes` is marked as
@@ -194,6 +224,9 @@ Issues and pull requests are welcome, especially new validated profiles and bett
 
 EARS stands on [FFmpeg](https://ffmpeg.org), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) /
 OpenAI Whisper, [Demucs](https://github.com/facebookresearch/demucs) (htdemucs),
+[PE-A-Frame](https://huggingface.co/facebook/pe-a-frame-small) by Meta (Apache-2.0), the
+[Audio Spectrogram Transformer](https://huggingface.co/MIT/ast-finetuned-audioset-10-10-0.4593) by MIT (BSD-3-Clause),
+[WeSpeaker ResNet34](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM) voice prints (CC-BY-4.0),
 [llama.cpp](https://github.com/ggml-org/llama.cpp) for the optional AI review, and the
 [Model Context Protocol Python SDK](https://github.com/modelcontextprotocol/python-sdk). Their licences apply to
 those components.

@@ -29,6 +29,11 @@ def worker_python() -> str:
     return env("EARS_WORKER_PYTHON", sys.executable)
 
 
+def listen_python() -> str:
+    """Python used to name sounds (needs torch and transformers). Defaults to the worker Python."""
+    return env("EARS_LISTEN_PYTHON", worker_python())
+
+
 def whisper_model() -> str:
     return env("EARS_WHISPER_MODEL", "medium")
 

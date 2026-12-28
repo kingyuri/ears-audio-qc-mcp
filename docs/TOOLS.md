@@ -61,6 +61,44 @@ When a heavy dependency is missing, the run still completes and lists what was s
 
 `t` is the time (seconds) where the picture expects a sound hit. Export it from your editor or build script.
 
+## listen_to_media
+
+| Argument | Type | Default | |
+|---|---|---|---|
+| `media_path` | string | required | video or audio file |
+| `start`, `end` | number | whole file | seconds |
+| `use_whisper` | bool | true | write down the words and label who speaks each line |
+| `under_speech` | bool | false | take the talking out first (Demucs). Finds a few more sounds; about 20 s extra per minute on a CPU |
+| `known_voices` | object | none | `{"Name": "recording.wav"}`: name who says each line, and flag lines that sound unlike the usual voice |
+| `language`, `whisper_model` | string | auto | |
+
+Returns `summary` (one plain paragraph), `all_through` (background sounds), `heard` (each with `start`, `end`, `at`,
+`sure`, and other possible names in `or`), `lines` (words, `pitch_hz`, `voice`), `speakers`, `skipped` and `limits`.
+
+`sure`: **clear** = both models agree. **likely** = weaker agreement, or one very strong score. **maybe** = one model only;
+treat it as a place to listen, not as a fact.
+
+## find_sound
+
+| Argument | Type | Default | |
+|---|---|---|---|
+| `media_path` | string | required | |
+| `sounds` | list of strings | required | 1 to 50 descriptions: source, action, material. "a wooden door slamming" works better than "scary door" |
+| `start`, `end` | number | whole file | seconds |
+| `under_speech` | bool | false | as above |
+
+For each description: `found`, `times`, `all_through` and `best_moment` (the closest place when nothing is found).
+`sounds_more_like` names sounds that fit that moment better.
+
+## compare_voices
+
+| Argument | Type | Default | |
+|---|---|---|---|
+| `recordings` | list of strings | required | one person talking alone, no music, 10 seconds or more |
+
+`pairs`: 0.60 or more is "same", 0.50 to 0.60 "unsure", lower "different". `steadiness`: does one recording stay the same
+voice throughout. It measures likeness. It does not identify people, and it is not proof of identity.
+
 ## read_report
 
 | Argument | Type | Default | |

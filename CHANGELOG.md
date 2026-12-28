@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-12-28)
+
+EARS can now listen, not only measure.
+
+- `listen_to_media`: names sounds with times, writes down the words, and labels each line as a child, a woman or a man.
+- `find_sound`: finds when any sound described in plain words happens.
+- `compare_voices`: is it the same voice across recordings, and does a voice drift inside one recording.
+- Command line: `ears listen`, `ears find`, `ears same-voice`.
+- New optional extra `[listen]`. Existing tools and results are unchanged.
+
 ## 0.1.0 (2026-12-19)
 
 First public release: the EARS 1.1 audio QC engine, packaged as a standalone MCP server and CLI.
