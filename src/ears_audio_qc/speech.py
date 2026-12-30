@@ -27,8 +27,8 @@ def probe_worker() -> dict:
         return {"error": (r.stderr or r.stdout).strip()[-300:]}
 
 
-def whisper(wav16, out_json, lang=None, model=None) -> dict:
-    cmd = ["whisper", wav16, out_json, "--model", model or config.whisper_model(),
+def _whisper_job(job, *files, out_json, lang=None, model=None) -> dict:
+    cmd = [job, *files, out_json, "--model", model or config.whisper_model(),
            "--device", config.whisper_device(), "--compute", config.whisper_compute_type()]
     if lang:
         cmd += ["--lang", lang]
@@ -40,6 +40,71 @@ def whisper(wav16, out_json, lang=None, model=None) -> dict:
                                "(or set EARS_WORKER_PYTHON to a Python that has it).")
         raise RuntimeError("Whisper failed: " + tail)
     return json.loads(Path(out_json).read_text(encoding="utf-8"))
+
+
+def whisper(wav16, out_json, lang=None, model=None) -> dict:
+    return _whisper_job("whisper", wav16, out_json=out_json, lang=lang, model=model)
+
+
+# ---------------------------------------------------------------- steady words (for listening)
+PIECE_MIN, PIECE_REACH, PIECE_MAX = 14.0, 26.0, 28.0  # seconds: every piece fits one Whisper window of 30 s
+PHANTOM = ("for watching", "see you in the next", "subscribe", "thank you", "bye")  # what Whisper invents over music
+MIN_WORD_S = 0.15   # nobody keeps up more than about 7 words a second: a quicker "line" was not spoken
+
+
+def cut_points(x: np.ndarray, sr: int = 16000) -> list[float]:
+    """Where to cut a recording into pieces of 14 to 28 s: each cut sits at the quietest moment in reach.
+
+    The cuts depend on the file alone, never on the part somebody asked for. That is what keeps the words steady."""
+    n = int(0.02 * sr)
+    m = len(x) // n
+    db = 10 * np.log10((np.asarray(x[:m * n], np.float32).reshape(m, n) ** 2).mean(1) + 1e-10)
+    smooth = np.convolve(db, np.ones(25) / 25, "same")
+    dur, out = len(x) / sr, [0.0]
+    while dur - out[-1] > PIECE_MAX:
+        a, b = out[-1] + PIECE_MIN, min(out[-1] + PIECE_REACH, dur - 4.0)
+        out.append(round(a + int(np.argmin(smooth[int(a / 0.02):int(b / 0.02)])) * 0.02, 2))
+    return out + [round(dur, 2)]
+
+
+def keep_second(words: list[dict]) -> list[dict]:
+    """Words from the closer second listen stay only when they are convincing: unsure words at the edges are cut
+    off, and what is left must be well heard, must take as long as speech takes, and must not come from one of the
+    phrases Whisper invents over music."""
+    n0 = len(words)
+    text = " ".join(w["w"] for w in words).lower()  # all of it: a cut-off edge must not hide an invented phrase
+    while words and words[0]["p"] < 0.3:
+        words = words[1:]
+    while words and words[-1]["p"] < 0.3:
+        words = words[:-1]
+    if len(words) < (1 if len(words) == n0 else 2):
+        return []
+    sure = float(np.mean([w["p"] for w in words])) >= 0.55 and words[0].get("nsp", 0.0) < 0.6
+    if "start" in words[0] and "end" in words[-1]:  # invented words come squeezed into a moment
+        sure = sure and words[-1]["end"] - words[0]["start"] >= MIN_WORD_S * len(words)
+    return words if sure and not any(p in text for p in PHANTOM) else []
+
+
+def steady(wav16, x: np.ndarray, workdir, start: float = 0.0, end: float | None = None, lang=None, model=None) -> dict:
+    """The words of the part from start to end, written down so that they do not change with the part asked for.
+
+    The whole recording is cut at fixed quiet moments; only the pieces that touch the part are heard, each alone and
+    without randomness. Every stretch of a piece with no words gets a closer second listen, which is how a quiet line
+    between loud ones is caught. Words from that second listen carry "second": True."""
+    cuts = cut_points(x)
+    end = cuts[-1] if end is None else float(end)
+    todo = [[a, b] for a, b in zip(cuts, cuts[1:]) if a < end and b > start]
+    work = Path(workdir)
+    (work / "pieces.json").write_text(json.dumps(todo), encoding="utf-8")
+    raw = _whisper_job("pieces", wav16, work / "pieces.json", out_json=work / "words.json", lang=lang, model=model)
+    words = [w for p in raw["pieces"] for w in p["words"]]
+    for g in raw["gaps"]:
+        words += [{**w, "second": True} for w in keep_second(g["words"])]
+    words.sort(key=lambda w: w["start"])
+    return {"language": raw.get("language"), "language_probability": raw.get("language_probability"),
+            "duration": raw.get("duration"), "model": raw.get("model"), "pieces": todo, "total_s": raw.get("total_s"),
+            "segments": [{"start": words[0]["start"], "end": words[-1]["end"], "text": " ".join(w["w"] for w in words),
+                          "words": words}] if words else []}
 
 
 def empty_transcript() -> dict:
@@ -72,6 +137,25 @@ def norm_word(w: str) -> str:
 
 NUM = {"0": "zero", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six",
        "7": "seven", "8": "eight", "9": "nine", "10": "ten"}
+
+
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+         "seventeen eighteen nineteen").split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def say_number(n: int) -> list[str]:
+    """400 -> ["four", "hundred"]: the word-writer often writes digits where the script has words (English only)."""
+    if n < 20:
+        return [_ONES[n]]
+    if n < 100:
+        return [_TENS[n // 10 - 2]] + ([_ONES[n % 10]] if n % 10 else [])
+    if n < 1000:
+        return [_ONES[n // 100], "hundred"] + (say_number(n % 100) if n % 100 else [])
+    for size, name in ((1_000_000, "million"), (1000, "thousand")):
+        if n >= size:
+            return say_number(n // size) + [name] + (say_number(n % size) if n % size else [])
+    return []
 
 
 def words_of(text: str) -> list[str]:

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ears-audio-qc-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local, free ears for your AI: listen to a video, find any sound, compare voices, and audio QC as an MCP server: loudness, clipping, silences, script and caption checks, music balance, SFX sync and safe auto-fixes."
 readme = "README.md"
 license = "MIT"

@@ -69,7 +69,9 @@ def find(wav, out, phrases, model=FINDER, device="auto"):
             for a, q in zip(some, s):
                 i, lo = a // hop, 0 if a == 0 else edge
                 res[:, i + lo:i + len(q)] = q[lo:].T
-    np.savez_compressed(out, logits=res[:, :n], fps=25.0, device=dev, model=model)
+    text = emb.float()
+    text = (text / text.norm(dim=-1, keepdim=True).clamp_min(1e-9)).cpu().numpy()  # tells same-meaning phrases apart
+    np.savez_compressed(out, logits=res[:, :n], text=text, fps=25.0, device=dev, model=model)
 
 
 def tag(wav, out, spans=None, model=MODEL, device="auto"):

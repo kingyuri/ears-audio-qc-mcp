@@ -1,0 +1,10 @@
+[
+  {"line": "Please close the door", "at": 20, "until": 22},
+  {"line": "Is anyone there"},
+  {"sound": "a door creak", "at": 12.5},
+  {"sound": "a camera shutter click", "at": [3, 8.5]},
+  {"sound": "footsteps on gravel", "at": 30, "until": 32},
+  {"sound": "a hen clucks", "recording": "sounds/hen.wav", "at": 13.6},
+  {"recording": "sounds/whoosh.wav", "pitch": -2, "at": [41.0, 55.2]},
+  {"sound": "a knock on the door", "recording": "sounds/three_knocks.wav", "part": [0.7, 1.0], "at": 62.0}
+]

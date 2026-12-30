@@ -98,6 +98,7 @@ def label_lines(lines: list[dict], x: np.ndarray, known: dict[str, np.ndarray]) 
         second = float(np.sort(s)[-2]) if len(s) > 1 else -1.0
         l["speaker"] = names[k] if s[k] >= STRANGER else "someone else"
         l["match"] = round(float(s[k]), 2)
+        l["match_lead"] = round(float(s[k] - second), 2) if len(s) > 1 else None
         short = l["end"] - l["start"] < MIN_S
         l["speaker_sure"] = "guess" if short or s[k] < LINE_OK or s[k] - second < 0.1 else "likely"
     rows = []

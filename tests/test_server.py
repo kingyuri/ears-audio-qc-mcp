@@ -9,7 +9,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 EXPECTED = {"check_setup", "list_profiles", "measure_audio", "analyze_media", "read_report", "apply_fixes",
-            "listen_to_media", "find_sound", "compare_voices"}
+            "listen_to_media", "find_sound", "compare_voices", "checklist_check", "before_after_check", "find_recording"}
 
 
 async def _session_run(fn):
@@ -36,7 +36,7 @@ def test_tools_listed():
     ann = {t.name: t.annotations for t in tools.tools}
     def ro(a):
         return getattr(a, "read_only_hint", None) if hasattr(a, "read_only_hint") else getattr(a, "readOnlyHint")
-    assert ro(ann["measure_audio"]) is True
+    assert ro(ann["measure_audio"]) is True and ro(ann["find_recording"]) is True
     assert ro(ann["apply_fixes"]) is False
 
 
@@ -53,6 +53,18 @@ def test_bad_path_is_a_clean_error():
         return await s.call_tool("measure_audio", {"media_path": "/no/such/file.mp4"})
     out = _payload(anyio.run(_session_run, fn))
     assert out["ok"] is False and "not found" in out["error"].lower()
+
+
+def test_the_new_checks_answer_cleanly_on_a_bad_path():
+    async def fn(s):
+        return (await s.call_tool("checklist_check", {"media_path": "/no/such/file.mp4", "needs": [{"sound": "a knock"}]}),
+                await s.call_tool("before_after_check", {"before_path": "/no/such/a.mp4", "after_path": "/no/such/b.mp4"}),
+                await s.call_tool("find_recording", {"media_path": "/no/such/file.mp4",
+                                                     "recordings": ["/no/such/click.wav", {"recording": "/no/such/hen.wav",
+                                                                                           "pitch": -2, "at": 13.6}]}))
+    for res in anyio.run(_session_run, fn):
+        out = _payload(res)
+        assert out["ok"] is False and "not found" in out["error"].lower()
 
 
 if __name__ == "__main__":

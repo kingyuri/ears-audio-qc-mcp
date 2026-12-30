@@ -13,27 +13,58 @@ command line.
 > Built by a solo creator to QC his own channels' Shorts after every render. Released free and open source in case
 > it helps yours.
 
-## New: it listens
+## It listens
 
-Three skills that answer everyday questions. They run on your computer, free, with no uploads.
+Six skills that answer everyday questions. They run on your computer, free, with no uploads.
 
 | Ask your AI | Tool | What you get |
 |---|---|---|
-| "What do you hear in this video?" | `listen_to_media` | Sounds with times (knock, door, rain, thunder, dishes, laughter...), every spoken line, and whether a child, a woman or a man says it |
-| "Can you hear a spoon stirring a cup? When?" | `find_sound` | The times of **any** sound you describe in plain words |
+| "What do you hear in this video?" | `listen_to_media` | Sounds with times (knock, door, rain, thunder, dishes, laughter...), every spoken line, whether a child, a woman or a man says it, and how well each line can be heard: **clear, hard to hear or buried** |
+| "Can you hear a spoon stirring a cup? When?" | `find_sound` | The times of **any** sound you describe in plain words, with a one-sentence answer |
+| "Is my own sound effect in the video? Where?" | `find_recording` | You give the sound file you used. EARS finds that exact recording in the finished video, to a few thousandths of a second, and says whether it comes through or is covered. **Measured, not guessed** |
+| "Is everything this video needs really there?" | `checklist_check` | For each sound and line you list: **heard clearly, there but covered, or missing**, with a plain fix such as "raise this line about 6 dB" |
+| "Did the new mix get better?" | `before_after_check` | Two versions of one video: what got better, what got worse, what is still a problem |
 | "Is my narrator still the same voice?" | `compare_voices` | "same / unsure / different" between videos, and whether an AI voice drifts from line to line |
 
 ```bash
 ears listen video.mp4
 ears find video.mp4 "a knock on a wooden door" "a dog barking"
+ears match video.mp4 hen.wav camera_click.wav --track voice=voice.wav --track sfx=sfx.wav
+ears checklist video.mp4 --line "Please close the door@20-22" --sound "a door creak@12.5"
+ears compare old_mix.mp4 new_mix.mp4
 ears same-voice episode1_voice.wav episode2_voice.wav
 ```
 
-How it works: one model (Meta's PE-A-Frame) matches words to every 40 ms of sound. A second one (MIT's AST) has to agree
-before EARS says "clear". Rival sounds are checked too, so a child talking is not reported as a baby crying.
-Tested results and misses: [docs/VALIDATION.md](docs/VALIDATION.md#listening-020).
+### New in 0.3.0: honest answers
 
-EARS recognises sounds. It cannot tell you whether a voice is good, spooky or right for a character. Use your ears.
+- **A quiet line gets a warning.** A speech-to-text model can write a line down perfectly while the line is far too quiet
+  for a viewer. EARS now measures every line against the other lines, and against the music and effects under it, and says
+  so: "hard to hear: about 12 dB quieter than the other lines. Raise this line about 6 dB."
+- **The same words whatever part you ask for.** A recording is always cut at the same quiet moments, so listening from
+  0:00 or from 0:46 gives the same lines.
+- **Covered, missing, or just not recognised.** Give the separate tracks of your mix (`voice`, `music`, `sfx`...) and EARS
+  can tell a sound that is missing from one that is covered by the music, and from one that is loud enough but that it
+  cannot recognise. Without the tracks it says "not heard" and does not pretend to know why.
+- **Far fewer wrong names.** When its two models disagree, EARS says "unknown sound" and lists what it could be. A line too short
+  to judge says "too short to tell" instead of guessing child, woman or man.
+- **`found` means found.** `find_sound` keeps weak guesses apart in `maybe_times`, and the same sound in other words
+  ("a camera shutter" for "a camera shutter click") no longer counts against a match.
+- **Your own sound files are found by measuring.** A short effect under talking or music is the hardest thing to name by
+  listening. So when you have the file you put in, give it: `find_recording` (or `"recording"` in the checklist) compares
+  the video with that recording wave by wave. No model guesses what the sound "is". If you used only a piece of the
+  file, say which piece (`part`).
+
+How it works: one model (Meta's PE-A-Frame) matches words to every 40 ms of sound. A second one (MIT's AST) has to agree
+before EARS says "clear". Rival sounds are checked too, so a child talking is not reported as a baby crying. How well a
+line can be heard is plain measuring: its level in the speech range (300 to 3400 Hz) next to the other lines, and next to
+the music and effects at that moment. Finding your own recording is plain measuring too: the video and the recording are
+compared in small tiles of time and pitch, and a find has to clearly beat three decoys made from the recording itself
+(played backwards, and at two wrong pitches). It also has to be sharp in time: a held note that fits any note of its
+pitch is not called a find. Tested results and misses:
+[docs/VALIDATION.md](docs/VALIDATION.md#listening-030).
+
+EARS recognises sounds and measures levels. It cannot tell you whether a voice is good, a scare is scary or a voice is
+right for a character. Use your ears.
 
 ## What it checks
 
@@ -86,7 +117,7 @@ You need **Python 3.10+** and **ffmpeg** (with ffprobe) on your PATH.
 ```bash
 # ffmpeg: Windows: winget install Gyan.FFmpeg | macOS: brew install ffmpeg | Ubuntu: sudo apt install ffmpeg
 
-# Measurements only (fast, small install)
+# Measurements only (fast, small install). Finding your own sound files (find_recording) needs no more than this
 pip install "git+https://github.com/kingyuri/ears-audio-qc-mcp"
 
 # + speech, script and caption checks (faster-whisper)
@@ -149,8 +180,11 @@ Then just ask, for example:
 | `list_profiles` | Built-in and custom QC profiles with their settings | no |
 | `measure_audio` | Fast model-free check: loudness, true peak, clipping, silences, jumps, ending | no |
 | `analyze_media` | Full QC with progress updates; writes the report package | report folder only |
-| `listen_to_media` | What is heard and when, the words, and who is talking | no |
+| `listen_to_media` | What is heard and when, the words, who is talking, and how well each line can be heard | no |
 | `find_sound` | When any sound you describe happens | no |
+| `find_recording` | Where your own sound file is in the video, and whether it comes through there | no |
+| `checklist_check` | Is every sound and line the video needs heard clearly, covered or missing, with a fix | no |
+| `before_after_check` | Two versions of one video: what got better, what got worse | no |
 | `compare_voices` | Is it the same voice, and does it stay steady | no |
 | `read_report` | Summary, full JSON or Markdown of an earlier report, plus available fixes | no |
 | `apply_fixes` | Applies the report's auto-fixes to a new versioned copy | new copies only |
