@@ -15,6 +15,7 @@ human ear.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import re
 import tempfile
@@ -549,6 +550,40 @@ def rate_lines(lines: list[dict], whole: np.ndarray, t: Path, *, tracks=None, sp
     hearing.rate(lines, mix, **kw)
 
 
+def alike(a: str, b: str) -> float:
+    """How much two pieces of writing are the same words (0 to 1)."""
+    x, y = speech.words_of(a), speech.words_of(b)
+    return difflib.SequenceMatcher(None, "".join(x), "".join(y)).ratio() if x and y else 0.0
+
+
+def voice_alone(samples: np.ndarray, t: Path, language=None, model=None) -> list[dict]:
+    """The words of the voice track on its own, with nothing under it."""
+    work = t / "voice"
+    work.mkdir(exist_ok=True)
+    sf.write(work / "voice16.wav", samples, 16000, subtype="PCM_16")
+    return lines_of(speech.steady(work / "voice16.wav", samples, work, 0.0, None, language, model))
+
+
+def only_unsure(l: dict) -> bool:
+    """Is a line flagged for nothing but the word-writer's doubt, with the separate tracks showing it is free?"""
+    over, q = l.get("over_bed_db"), l.get("quieter_than_others_db")
+    return (l.get("hearing") == "hard to hear" and l.get("cover_from") == "separate tracks" and over is not None
+            and over >= hearing.AIM and (q is None or q < hearing.QUIET))
+
+
+def settle_doubts(lines: list[dict], alone: list[dict]) -> None:
+    """A free, loud line that the word-writer doubts just as much on the voice track alone is not the mix's fault."""
+    for l in lines:
+        if not only_unsure(l):
+            continue
+        words = [w for v in alone for w in v.get("_w", []) if w["start"] < l["end"] and w["end"] > l["start"]]
+        ps = [w["p"] for w in words if "p" in w]
+        if ps and float(np.mean(ps)) < 0.6 and alike(" ".join(w["w"] for w in words), l["text"]) >= 0.75:
+            l.update(hearing="clear", fix=None,
+                     why="the writer is unsure of these words even on the voice track alone, so the mix does not "
+                         "hide them")
+
+
 def known_voice_kinds(lines: list[dict], refs: dict[str, str] | None = None) -> None:
     """With known voices, a voice has one kind: the one most of its well-matched longer lines show (or, with none, the
     pitch of the recording that was given). Every line that matches that voice takes it, so a narrator who asks a short
@@ -687,6 +722,11 @@ def listen(media_path, *, start=None, end=None, use_whisper=True, under_speech=F
                       "sure": e["sure"], "or": [], "could_be": []} for e in timeline(raw["short"]) if e["sound"] != "speech"]
         if every:
             rate_lines(every, whole, t, powers=powers, split=got["split"], off=off, skipped=skipped)
+            if powers and any(only_unsure(l) for l in lines):
+                try:
+                    settle_doubts(lines, voice_alone(clean, t, language, whisper_model))
+                except Exception as e:
+                    skipped.append(f"checking doubtful lines on the voice track alone: {e}")
         who = []
         if known_voices and lines:
             who = voices.label_lines(lines, whole, voices.enroll(known_voices))

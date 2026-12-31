@@ -250,6 +250,34 @@ def _line_from_voice_track(item: dict, hit: dict, lines: list[dict], mix: np.nda
                            + " and not much quieter than the other lines, so EARS cannot say why")}
 
 
+def _settle_on_voice(item: dict, lines: list[dict], alone: list[dict], mix: np.ndarray, powers: dict) -> dict:
+    """A doubtful line, asked again of the voice track alone. When nothing covers it and it is not quiet, and the doubt
+    is the same with nothing under it, the mix is not what causes it."""
+    at = item.get("heard_at", item["at"])
+    until = item.get("heard_until", item["until"])
+    if at is None:
+        return item
+    end = at + 1.5 if until is None else until
+    every = [dict(l) for l in lines] + [{"start": at, "end": end, "text": item["what"]}]
+    hearing.rate(every, mix, **powers)
+    over, q = every[-1].get("over_bed_db"), every[-1].get("quieter_than_others_db")
+    if over is None or over < hearing.AIM or (q is not None and q >= hearing.QUIET):
+        return item
+    said, clean = _said_near(lines, at, until), _said_near(alone, at, until)
+    in_voice = find_line(item["what"], alone, at, until)
+    in_film = find_line(item["what"], lines, at, until)
+    if in_voice and in_voice["share"] >= 0.8 and not (in_film and in_film["share"] >= 0.8):
+        how = "EARS writes your words from the voice track alone"
+    elif said and clean and listen.alike(said, clean) >= 0.75 and listen.alike(item["what"], clean) >= 0.5:
+        how = (f"EARS writes it the same way from the voice track alone (\"{clean}\"); check once that the take "
+               "says your words")
+    else:
+        return item
+    return {**item, "status": "there, loud enough", "fix": None,
+            "why": f"{how}, and in the film nothing covers it (the voice is {over:.0f} dB over the rest) and it is not "
+                   "quiet, so the doubt is the word-writer's, not the mix's"}
+
+
 def _line_not_found(item: dict, lines: list[dict], voice_lines: list[dict] | None, powers: dict | None) -> dict:
     """The words were not heard, in the film or in the voice track. "Missing" is only said when that can be shown."""
     at, until = item["at"], item["until"]
@@ -627,6 +655,8 @@ def check(media_path, needs, *, tracks: dict[str, str] | None = None, language=N
                 try:
                     lines = listen.lines_of(speech.steady(t / "all16.wav", whole, t, 0.0, None, language, whisper_model))
                     listen.rate_lines(lines, whole, t, powers=powers, skipped=skipped)
+                    if powers and any(listen.only_unsure(l) for l in lines):
+                        listen.settle_doubts(lines, listen.voice_alone(arrays[voice], t, language, whisper_model))
                 except Exception as e:
                     lines = []
                     skipped.append(f"words: {e}")
@@ -672,14 +702,11 @@ def check(media_path, needs, *, tracks: dict[str, str] | None = None, language=N
 
         left = [n for n, i in enumerate(items) if n not in done and i["need"] == "line"]
         voice_lines = None
-        if left and powers:
+        doubted = any(d["need"] == "line" and d["status"] == "there but unclear" for d in done.values())
+        if (left or doubted) and powers:
             progress(4, 4, "Listening to the voice track alone")
             try:
-                work = t / "voice"
-                work.mkdir(exist_ok=True)
-                sf.write(work / "voice16.wav", arrays[voice], 16000, subtype="PCM_16")
-                voice_lines = listen.lines_of(speech.steady(work / "voice16.wav", arrays[voice], work, 0.0, None,
-                                                            language, whisper_model))
+                voice_lines = listen.voice_alone(arrays[voice], t, language, whisper_model)
             except Exception as e:
                 skipped.append(f"listening to the voice track alone: {e}")
         for n in left:
@@ -687,6 +714,10 @@ def check(media_path, needs, *, tracks: dict[str, str] | None = None, language=N
             hit = find_line(i["what"], voice_lines, i["at"], i["until"]) if voice_lines else None
             done[n] = (_line_from_voice_track(i, hit, lines or [], hearing.band_power(whole), powers) if hit
                        else _line_not_found(i, lines or [], voice_lines, powers if voice_lines is not None else None))
+        if powers and voice_lines:
+            for n, d in list(done.items()):
+                if d["need"] == "line" and d["status"] == "there but unclear":
+                    done[n] = _settle_on_voice(d, lines or [], voice_lines, hearing.band_power(whole), powers)
         for n, i in enumerate(items):  # the finder did not run at all
             done.setdefault(n, {**i, "status": "not heard", "why": "the sound finder could not run", "fix": None})
         for n, note in notes.items():

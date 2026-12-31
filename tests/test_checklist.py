@@ -309,3 +309,47 @@ def test_tracks_for_one_version_only_do_not_fake_an_improvement(tmp_path, monkey
     both = checklist.compare(old, new, needs=[click], tracks_before={"voice": "v", "music": "m"},
                              tracks_after={"voice": "v", "music": "m"})
     assert both["needs"][0]["change"] == "better" and both["tracks_say"] == []
+
+
+# ---------------------------------------------------------------- doubtful lines, asked again of the voice track
+def _line(text, start, end, p=0.3, **more):
+    ws = text.split()
+    step = (end - start) / len(ws)
+    w = [{"w": x, "start": start + k * step, "end": start + (k + 1) * step, "p": p} for k, x in enumerate(ws)]
+    return {"text": text, "start": start, "end": end, "_w": w, **more}
+
+
+def _doubted():
+    return _line("zorvan pass come tomorrow", 1.0, 3.0, hearing="hard to hear", why="the words came out unclear",
+                 fix="check it", over_bed_db=20.0, quieter_than_others_db=1.0, cover_from="separate tracks")
+
+
+def test_a_doubt_that_the_voice_alone_shares_is_not_blamed_on_the_mix():
+    lines = [_doubted()]
+    listen.settle_doubts(lines, [_line("Zorvan pass, come tomorrow.", 1.0, 3.0)])
+    assert lines[0]["hearing"] == "clear" and lines[0]["fix"] is None
+
+
+@pytest.mark.parametrize("alone", [_line("zorvan pass come tomorrow", 1.0, 3.0, p=0.9),   # sure alone: the mix hurts
+                                   _line("the door is open now", 1.0, 3.0),           # other words alone
+                                   _line("zorvan pass come tomorrow", 9.0, 11.0)])        # not at that time
+def test_a_doubt_stays_when_the_voice_alone_does_better_or_differs(alone):
+    lines = [_doubted()]
+    listen.settle_doubts(lines, [alone])
+    assert lines[0]["hearing"] == "hard to hear"
+
+
+@pytest.mark.parametrize("change", [{"over_bed_db": 2.0}, {"quieter_than_others_db": 12.0}, {"cover_from": "estimate"}])
+def test_only_a_free_line_in_real_tracks_is_asked_again(change):
+    line = {**_doubted(), **change}
+    listen.settle_doubts([line], [_line("zorvan pass come tomorrow", 1.0, 3.0)])
+    assert line["hearing"] == "hard to hear"
+
+
+def test_a_short_line_the_voice_alone_hears_is_cleared_only_when_nothing_covers_it(monkeypatch):
+    item = {"need": "line", "what": "Marta?", "at": 1.0, "until": None, "status": "there but unclear", "fix": "x"}
+    film, alone = [_line("Martha", 1.0, 1.6)], [_line("Marta?", 1.0, 1.6)]
+    for over, want in ((18.0, "there, loud enough"), (1.0, "there but unclear")):
+        monkeypatch.setattr(checklist.hearing, "rate",
+                            lambda every, mix, _o=over, **kw: every[-1].update(over_bed_db=_o, quieter_than_others_db=0.0))
+        assert checklist._settle_on_voice(item, film, alone, None, {})["status"] == want

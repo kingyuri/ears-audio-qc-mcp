@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+Fixed
+
+- Fewer false alarms on spoken lines when the separate tracks are given. A line marked "hard to hear" or "there but
+  unclear" although it is loud enough over the music and effects is now transcribed again from the voice track alone.
+  If the voice track on its own reads the same way, the doubt comes from the transcriber (an unusual word or name), not
+  from the mix, and the line is no longer flagged. `checklist_check` and `listen_to_media` both do this.
+
 ## 0.3.0 (2026-12-29)
 
 EARS now says how well each thing can be heard, and admits what it does not know.
