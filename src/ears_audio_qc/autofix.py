@@ -36,6 +36,14 @@ def _ramp_gain(n, sr, regions, gain_db, ramp_s=0.15):
     return (10 ** (g / 20)).astype(np.float32)
 
 
+def _ffmpeg(cmd, what):
+    """Run ffmpeg and say so when it fails, instead of carrying on with a file that was never written."""
+    r = run(cmd)
+    if r.returncode != 0:
+        raise RuntimeError(f"ffmpeg {what} failed: " + r.stderr.strip()[-300:])
+    return r
+
+
 def duck_music(vocals_wav, music_wav, speech_regions, out_wav, duck_db=8.0):
     """Re-mix Demucs stems with the music lowered by duck_db under speech (150 ms ramps)."""
     v, sr = sf.read(vocals_wav, dtype="float32", always_2d=True)
@@ -63,12 +71,13 @@ def smooth_ending(in_wav, out_wav, fade_s=0.35):
 def normalize_loudness(in_wav, out_wav, target_lufs=-14.0, tp=-1.5):
     """Two-pass ffmpeg loudnorm (linear when possible)."""
     ff = config.ffmpeg_bin()
-    r = run([ff, "-hide_banner", "-nostats", "-i", in_wav, "-af",
-             f"loudnorm=I={target_lufs}:TP={tp}:LRA=11:print_format=json", "-f", "null", "-"])
+    r = _ffmpeg([ff, "-hide_banner", "-nostats", "-i", in_wav, "-af",
+                 f"loudnorm=I={target_lufs}:TP={tp}:LRA=11:print_format=json", "-f", "null", "-"], "loudness reading")
     js = json.loads(r.stderr[r.stderr.rfind("{"):r.stderr.rfind("}") + 1])
     af = (f"loudnorm=I={target_lufs}:TP={tp}:LRA=11:measured_I={js['input_i']}:measured_TP={js['input_tp']}:"
           f"measured_LRA={js['input_lra']}:measured_thresh={js['input_thresh']}:offset={js['target_offset']}:linear=true")
-    run([ff, "-v", "error", "-y", "-i", in_wav, "-af", af, "-ar", "48000", "-c:a", "pcm_f32le", out_wav])
+    _ffmpeg([ff, "-v", "error", "-y", "-i", in_wav, "-af", af, "-ar", "48000", "-c:a", "pcm_f32le", out_wav],
+            "loudness fix")
     return {"fn": "normalize_loudness", "target_lufs": target_lufs, "input_lufs": float(js["input_i"]),
             "out": str(out_wav)}
 
@@ -120,12 +129,13 @@ def fix_silence(src, out, start, end, keep_s=0.25, video=True):
     sel = f"not(between(t,{a:.3f},{b:.3f}))"
     ff = config.ffmpeg_bin()
     if video:
-        run([ff, "-v", "error", "-y", "-i", src, "-vf", f"select='{sel}',setpts=N/FRAME_RATE/TB",
-             "-af", f"aselect='{sel}',asetpts=N/SR/TB",
-             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-b:a", "256k", out])
+        _ffmpeg([ff, "-v", "error", "-y", "-i", src, "-vf", f"select='{sel}',setpts=N/FRAME_RATE/TB",
+                 "-af", f"aselect='{sel}',asetpts=N/SR/TB",
+                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-c:a", "aac", "-b:a", "256k", out],
+                "silence cut")
     else:
-        run([ff, "-v", "error", "-y", "-i", src, "-af", f"aselect='{sel}',asetpts=N/SR/TB",
-             "-ac", "2", "-ar", "48000", "-c:a", "pcm_f32le", out])
+        _ffmpeg([ff, "-v", "error", "-y", "-i", src, "-af", f"aselect='{sel}',asetpts=N/SR/TB",
+                 "-ac", "2", "-ar", "48000", "-c:a", "pcm_f32le", out], "silence cut")
     return {"fn": "fix_silence", "removed_s": round(b - a, 3), "at": round(a, 3), "out": str(out)}
 
 
@@ -209,8 +219,8 @@ def apply(report_path, only=None) -> dict:
             log["steps"].append(fix_silence(cur_media, o, fx["start"], fx["end"], fx.get("keep_s", 0.25), is_video))
             cur_media = o
         w = nxt(".wav")
-        run([config.ffmpeg_bin(), "-v", "error", "-y", "-i", cur_media, "-vn", "-ac", "2", "-ar", "48000",
-             "-c:a", "pcm_f32le", w])
+        _ffmpeg([config.ffmpeg_bin(), "-v", "error", "-y", "-i", cur_media, "-vn", "-ac", "2", "-ar", "48000",
+                 "-c:a", "pcm_f32le", w], "audio copy")
         wav = w
     # 2 ducking re-mixes from the Demucs stems (only valid when the timeline was not cut)
     if "duck_music" in fixes:

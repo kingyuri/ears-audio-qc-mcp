@@ -4,6 +4,8 @@
 
 Fixed
 
+- `apply_fixes` now stops with the reason when ffmpeg cannot cut a silence or set the loudness, instead of
+  carrying on with a file that was never written.
 - Fewer false alarms on spoken lines when the separate tracks are given. A line marked "hard to hear" or "there but
   unclear" although it is loud enough over the music and effects is now transcribed again from the voice track alone.
   If the voice track on its own reads the same way, the doubt comes from the transcriber (an unusual word or name), not
